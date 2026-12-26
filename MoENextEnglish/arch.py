@@ -73,7 +73,9 @@ class AttentionHead(nn.Module):
         v = v.view(B, T, self.heads_n, self.n_embd // self.heads_n)
         v = v.transpose(1, 2)
 
-        r = F.scaled_dot_product_attention(q, k, v, is_causal=True, dropout_p=self.dropout.p if self.training else 0.0)
+        r = F.scaled_dot_product_attention(
+            q, k, v, is_causal=True, dropout_p=self.dropout.p if self.training else 0.0
+        )
         r = r.transpose(1, 2)
         # kq = q @ k.transpose(-2,-1) * self.head_size**-0.5
         # # kq to softmax
@@ -124,7 +126,7 @@ class FeedForward(nn.Module):
             nn.Linear(self.n_embd, 4 * self.n_embd),
             nn.GELU(),
             nn.Linear(4 * self.n_embd, self.n_embd),
-            nn.Dropout(config.dropout)
+            nn.Dropout(config.dropout),
         )
 
     def forward(self, ins):
@@ -137,8 +139,10 @@ class MoE(nn.Module):
         super().__init__()
         self.n_experts, self.top_k = n_experts, top_k
         self.router = nn.Linear(config.n_embd, n_experts)
-        self.experts = nn.ModuleList([FeedForwardWithSwiLU(config) for _ in range(n_experts)])
-        self.aux_loss = torch.tensor(0.)
+        self.experts = nn.ModuleList(
+            [FeedForwardWithSwiLU(config) for _ in range(n_experts)]
+        )
+        self.aux_loss = torch.tensor(0.0)
 
     def forward(self, x):
         B, T, C = x.shape
@@ -151,7 +155,7 @@ class MoE(nn.Module):
 
         out = torch.zeros_like(flat)
         for e, expert in enumerate(self.experts):
-            sel = (topi == e)
+            sel = topi == e
             rows = sel.any(-1).nonzero(as_tuple=True)[0]
             if rows.numel() == 0:
                 continue
@@ -189,8 +193,7 @@ class LLM(nn.Module):
         self.emb = nn.Embedding(vocab_size, self.n_embd)
         # self.pos_emb = nn.Embedding(block_size,n_embd)
         self.blocks = nn.Sequential(
-            *[Block(config) for i in range(config.blocks_n)],
-            nn.LayerNorm(self.n_embd)
+            *[Block(config) for i in range(config.blocks_n)], nn.LayerNorm(self.n_embd)
         )
         self.lm_head = nn.Linear(self.n_embd, vocab_size)
         self.drp = nn.Dropout(config.dropout)
@@ -223,7 +226,7 @@ class LLM(nn.Module):
     @torch.no_grad()
     def generate(self, idx, max_t):
         for _ in range(max_t):
-            logits, losi = self(idx[:, -self.config.block_size:])
+            logits, losi = self(idx[:, -self.config.block_size :])
             probs = F.softmax(logits[:, -1, :], dim=-1)
             # print(logits)
             idx_next = torch.multinomial(probs, num_samples=1)
@@ -235,14 +238,16 @@ class LLM(nn.Module):
         params = [p for n, p in self.named_parameters() if p.requires_grad]
         with_decay = {
             "params": [p for p in params if p.dim() >= 2],
-            "weight_decay": 0.1
+            "weight_decay": 0.1,
         }
         without_decay = {
             "params": [p for p in params if p.dim() < 2],
-            "weight_decay": 0
+            "weight_decay": 0,
         }
 
-        return torch.optim.AdamW([with_decay, without_decay], lr=self.config.min_lr, fused=True)
+        return torch.optim.AdamW(
+            [with_decay, without_decay], lr=self.config.min_lr, fused=True
+        )
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):

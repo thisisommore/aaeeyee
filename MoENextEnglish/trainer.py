@@ -3,7 +3,7 @@ import time
 
 import torch
 import torch.nn as nn
-from torch.nn.attention import sdpa_kernel, SDPBackend
+from torch.nn.attention import SDPBackend, sdpa_kernel
 
 
 def get_lr(steps, max_steps, min_lr, max_lr, warm_up_steps):
@@ -17,7 +17,18 @@ def get_lr(steps, max_steps, min_lr, max_lr, warm_up_steps):
     return min_lr + 0.5 * (1 + math.cos(math.pi * progress)) * range_
 
 
-def train(model, optim, batch_fn, split_, data_config, max_steps, log_steps, min_lr, max_lr, warm_up_steps):
+def train(
+    model,
+    optim,
+    batch_fn,
+    split_,
+    data_config,
+    max_steps,
+    log_steps,
+    min_lr,
+    max_lr,
+    warm_up_steps,
+):
     loss = torch.zeros(1)
     start = time.perf_counter()
     for steps in range(max_steps):
@@ -29,9 +40,17 @@ def train(model, optim, batch_fn, split_, data_config, max_steps, log_steps, min
             torch.cuda.synchronize()
             elapsed_time_s = time.perf_counter() - start
             start = time.perf_counter()
-            print(steps / log_steps, max_steps / log_steps, loss.item(), (elapsed_time_s / 60))
+            print(
+                steps / log_steps,
+                max_steps / log_steps,
+                loss.item(),
+                (elapsed_time_s / 60),
+            )
 
-        with sdpa_kernel(SDPBackend.FLASH_ATTENTION), torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+        with (
+            sdpa_kernel(SDPBackend.FLASH_ATTENTION),
+            torch.autocast(device_type="cuda", dtype=torch.bfloat16),
+        ):
             logits, loss = model(xb, yb)
         optim.zero_grad(set_to_none=True)
         loss.backward()

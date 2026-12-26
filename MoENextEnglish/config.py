@@ -1,9 +1,7 @@
 import tiktoken
 import torch
-
 from arch import ModelConfig
 from data import DataConfig
-
 
 enc = tiktoken.get_encoding("gpt2")
 vocab_size = enc.n_vocab

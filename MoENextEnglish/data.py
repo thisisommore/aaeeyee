@@ -16,12 +16,22 @@ class DataConfig:
 
 
 def load_stories():
-    simpleStories = lambda a: f"/home/om/Downloads/datasets/SimpleStories/data/train-0000{a}-of-00007.parquet"
+    simpleStories = lambda a: (
+        f"/home/om/Downloads/datasets/SimpleStories/data/train-0000{a}-of-00007.parquet"
+    )
     file_paths = [simpleStories(i) for i in range(6)]
-    simpleStories = load_dataset("parquet", data_files=file_paths, split="train").select_columns(["story"])
+    simpleStories = load_dataset(
+        "parquet", data_files=file_paths, split="train"
+    ).select_columns(["story"])
 
-    tinyStories = [str(f) for f in Path("/home/om/Downloads/datasets/TinyStories/data/").iterdir() if f.is_file()]
-    tinyStories = load_dataset("parquet", data_files=tinyStories, split="train").select_columns(["text"])
+    tinyStories = [
+        str(f)
+        for f in Path("/home/om/Downloads/datasets/TinyStories/data/").iterdir()
+        if f.is_file()
+    ]
+    tinyStories = load_dataset(
+        "parquet", data_files=tinyStories, split="train"
+    ).select_columns(["text"])
     tinyStories = tinyStories.rename_column("text", "story")
     data = concatenate_datasets([simpleStories, tinyStories]).shuffle()["story"]
     return data
@@ -63,7 +73,7 @@ def get_batch(split_, config):
             e = (block_size + 1) - len(s)
             splits[i] = splits[i] + ([enc.eot_token] * e)
     splits_idx = [torch.randint(len(j) - block_size, (1,)) for j in splits]
-    splits = [splits[iis][d:d + block_size] for iis, d in enumerate(splits_idx)]
+    splits = [splits[iis][d : d + block_size] for iis, d in enumerate(splits_idx)]
     # ["ello","axwell"]
     splits = torch.stack([torch.tensor(s, device=device) for s in splits])
     xs = splits[:, :-1].contiguous()
@@ -86,7 +96,7 @@ def get_batch_convo(split_, config):
             e = (block_size + 1) - len(s)
             splits[i] = splits[i] + ([enc.eot_token] * e)
     splits_idx = [torch.randint(len(j) - block_size, (1,)) for j in splits]
-    splits = [splits[iis][d:d + block_size] for iis, d in enumerate(splits_idx)]
+    splits = [splits[iis][d : d + block_size] for iis, d in enumerate(splits_idx)]
     # ["ello","axwell"]
     splits = torch.stack([torch.tensor(s, device=device) for s in splits])
     xs = splits[:, :-1].contiguous()
