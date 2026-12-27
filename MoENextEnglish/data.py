@@ -50,6 +50,17 @@ def load_soda():
     return SODA
 
 
+def load_finewiki():
+    file_paths = sorted(
+        str(f)
+        for f in Path("/home/om/Downloads/finewiki/data/enwiki/").glob("*.parquet")
+    )
+    finewiki = load_dataset(
+        "parquet", data_files=file_paths, split="train"
+    ).select_columns(["text"])
+    return finewiki["text"]
+
+
 def get_str_from_soda(ssda, enc):
     turn = "[USER]"
     r = ""

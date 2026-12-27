@@ -3,6 +3,30 @@ import torch
 from arch import ModelConfig
 from data import DataConfig
 
+# Datasets to train on, in order.
+# Options: "stories" (TinyStories + SimpleStories), "soda", "finewiki"
+TRAIN_DATASETS = ["finewiki"]
+
+# Load existing weights before training instead of starting from scratch.
+LOAD_WEIGHTS = True
+LOAD_WEIGHTS_PATH = "out/weights.pth"
+
+# Output paths for checkpoints.
+OUT_DIR = "out"
+LATEST_WEIGHTS_PATH = f"{OUT_DIR}/weights.pth"
+CHECKPOINT_PATHS = {
+    "stories": f"{OUT_DIR}/llm_tiny_and_simple_stories.pth",
+    "soda": f"{OUT_DIR}/llm_tiny_and_simple_stories_SODA.pth",
+    "finewiki": f"{OUT_DIR}/llm_finewiki.pth",
+}
+
+# Full training checkpoint saved every log step (model, optimizer, RNG, lr, step).
+CHECKPOINT_DIR = f"{OUT_DIR}/checkpoints"
+CHECKPOINT_PATH = f"{CHECKPOINT_DIR}/checkpoint.pt"
+RESUME_TRAINING = True
+# Set to a path to force a specific checkpoint, or None to use CHECKPOINT_PATH.
+RESUME_CHECKPOINT_PATH = None
+
 enc = tiktoken.get_encoding("gpt2")
 vocab_size = enc.n_vocab
 vocab_size = 50304
