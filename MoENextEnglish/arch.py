@@ -219,18 +219,33 @@ class LLM(nn.Module):
         logits = logits.view(B * T, C)
         targets = targets.view(B * T)
         aux = sum(b.fwd.aux_loss for b in self.blocks if isinstance(b, Block))
-        loss = F.cross_entropy(logits, targets)
+        loss = F.cross_entropy(logits, targets, ignore_index=-100)
         loss = loss + 0.01 * aux
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, idx, max_t):
+    def generate(self, idx, max_t, eos_token_id=None, stop_sequences=None):
+        if stop_sequences is not None:
+            stop_sequences = [
+                torch.as_tensor(seq, dtype=torch.long, device=idx.device)
+                for seq in stop_sequences
+            ]
         for _ in range(max_t):
             logits, losi = self(idx[:, -self.config.block_size :])
             probs = F.softmax(logits[:, -1, :], dim=-1)
             # print(logits)
             idx_next = torch.multinomial(probs, num_samples=1)
             idx = torch.cat((idx, idx_next), dim=1)
+            if eos_token_id is not None and torch.any(
+                idx_next == eos_token_id
+            ):
+                break
+            if stop_sequences and any(
+                idx.shape[1] >= len(seq)
+                and torch.equal(idx[0, -len(seq) :], seq)
+                for seq in stop_sequences
+            ):
+                break
 
         return idx
 

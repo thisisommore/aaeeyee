@@ -1,3 +1,4 @@
+import json
 import math
 import time
 from pathlib import Path
@@ -14,13 +15,37 @@ def _base_model(model):
 def load_weights(model, path, device):
     state = torch.load(path, map_location=device)
     state = {k.removeprefix("_orig_mod."): v for k, v in state.items()}
-    model.load_state_dict(state)
+    _base_model(model).load_state_dict(state)
 
 
 def save_weights(model, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(_base_model(model).state_dict(), path)
+
+
+def write_train_log(log_path, output):
+    if log_path is None:
+        return
+    log_path = Path(log_path)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    outputs = []
+    if log_path.exists():
+        try:
+            data = json.loads(log_path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                outputs = data
+        except (json.JSONDecodeError, OSError):
+            outputs = []
+    outputs.append(output.rstrip())
+
+    tmp_path = log_path.with_name(log_path.name + ".tmp")
+    tmp_path.write_text(
+        json.dumps(outputs, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    tmp_path.replace(log_path)
 
 
 def save_checkpoint(
@@ -109,16 +134,45 @@ def train(
     checkpoint_path,
     dataset_name,
     resume_path=None,
+    log_path=None,
+    sample_fn=None,
+    fallback_weights_path=None,
 ):
     loss = torch.zeros(1)
     start_step = 0
+    resumed = False
     if resume_path is not None:
         checkpoint = load_checkpoint(resume_path, model, optim, dataset_name)
         if checkpoint is not None:
+            resumed = True
             start_step = checkpoint["step"]
+            opt_steps = [
+                int(state["step"].item())
+                for state in optim.state.values()
+                if "step" in state
+            ]
+            if opt_steps and max(opt_steps) > start_step:
+                optimizer_step = max(opt_steps)
+                print(
+                    f"Checkpoint step {start_step} is behind optimizer step "
+                    f"{optimizer_step}; using {optimizer_step}"
+                )
+                start_step = optimizer_step
             loss = checkpoint.get("loss", loss)
             print(f"Resumed training from {resume_path} at step {start_step}")
 
+    if not resumed and fallback_weights_path is not None:
+        load_weights(model, fallback_weights_path, data_config.device)
+        print(f"Loaded weights from {fallback_weights_path}")
+
+    if start_step >= max_steps:
+        print(
+            f"Checkpoint is already at step {start_step} "
+            f">= max_steps ({max_steps}); skipping training"
+        )
+        return loss
+
+    completed_steps = start_step
     start = time.perf_counter()
     for steps in range(start_step, max_steps):
         lr = get_lr(steps, max_steps, min_lr, max_lr, warm_up_steps)
@@ -134,6 +188,8 @@ def train(
                 loss.item(),
                 (elapsed_time_s / 60),
             )
+            if sample_fn is not None:
+                write_train_log(log_path, sample_fn())
             save_checkpoint(
                 checkpoint_path,
                 model,
@@ -158,20 +214,22 @@ def train(
         loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optim.step()
+        completed_steps = steps + 1
 
-    lr = optim.param_groups[0]["lr"]
-    save_checkpoint(
-        checkpoint_path,
-        model,
-        optim,
-        max_steps,
-        lr,
-        loss,
-        max_steps,
-        log_steps,
-        min_lr,
-        max_lr,
-        warm_up_steps,
-        dataset_name,
-    )
+    if completed_steps > start_step:
+        lr = optim.param_groups[0]["lr"]
+        save_checkpoint(
+            checkpoint_path,
+            model,
+            optim,
+            completed_steps,
+            lr,
+            loss,
+            max_steps,
+            log_steps,
+            min_lr,
+            max_lr,
+            warm_up_steps,
+            dataset_name,
+        )
     return loss

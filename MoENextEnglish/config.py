@@ -4,20 +4,22 @@ from arch import ModelConfig
 from data import DataConfig
 
 # Datasets to train on, in order.
-# Options: "stories" (TinyStories + SimpleStories), "soda", "finewiki"
-TRAIN_DATASETS = ["finewiki"]
+# Options: "stories" (TinyStories + SimpleStories), "soda", "finewiki", "smoltalk"
+TRAIN_DATASETS = ["smoltalk"]
 
 # Load existing weights before training instead of starting from scratch.
 LOAD_WEIGHTS = True
-LOAD_WEIGHTS_PATH = "out/weights.pth"
+LOAD_WEIGHTS_PATH = "out/llm_finewiki.pth"
 
 # Output paths for checkpoints.
 OUT_DIR = "out"
+RESULTS_DIR = f"{OUT_DIR}/results"
 LATEST_WEIGHTS_PATH = f"{OUT_DIR}/weights.pth"
 CHECKPOINT_PATHS = {
     "stories": f"{OUT_DIR}/llm_tiny_and_simple_stories.pth",
     "soda": f"{OUT_DIR}/llm_tiny_and_simple_stories_SODA.pth",
     "finewiki": f"{OUT_DIR}/llm_finewiki.pth",
+    "smoltalk": f"{OUT_DIR}/llm_smoltalk.pth",
 }
 
 # Full training checkpoint saved every log step (model, optimizer, RNG, lr, step).
@@ -30,6 +32,10 @@ RESUME_CHECKPOINT_PATH = None
 enc = tiktoken.get_encoding("gpt2")
 vocab_size = enc.n_vocab
 vocab_size = 50304
+eot_token_id = enc.eot_token
+# SODA data currently uses the literal "<|endoftext|>" string tokenized as
+# ordinary tokens, so stop on both the special token id and that sequence.
+eot_token_sequence = enc.encode_ordinary(enc.decode([eot_token_id]))
 
 block_size = 64
 
@@ -47,8 +53,15 @@ min_lr = 6e-5
 max_lr = 6e-4
 warm_up_steps = 715
 
-max_steps_for_convo_train = 1000
-log_steps_for_convo_train = 10
+# Filtered smoltalk has ~26.6k rows; batch_size 64 => ~416 steps/pass.
+# Sampling is random with replacement, so ~12 passes (~5000 steps) is needed
+# to see essentially the entire filtered dataset.
+max_steps_for_convo_train = 5000
+log_steps_for_convo_train = 100
+
+# Smoltalk steps are computed from its filtered size and this many passes.
+smoltalk_passes = 12
+log_steps_for_smoltalk = 1000
 
 data_config = DataConfig(
     enc=enc,
